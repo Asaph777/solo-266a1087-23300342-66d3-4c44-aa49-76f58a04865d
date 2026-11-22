@@ -166,3 +166,84 @@ def test_status_api(client, initialized):
     assert data["current_pending_month"] == "2026-11"
     assert data["sealed_months"][0]["month"] == "2026-10"
     assert data["batches"][0]["target_month"] == "2026-10"
+
+
+def post_split(client, path, combined, revision=None, rows=None, raw=None):
+    body = {"combined_ticket_no": combined}
+    if revision is not None:
+        body["expected_revision"] = str(revision)
+    if raw is not None:
+        body["file"] = (io.BytesIO(raw), "split.csv")
+    elif rows is not None:
+        body["file"] = (io.BytesIO(csv(rows)), "split.csv")
+    return client.post(
+        path,
+        data=body,
+        headers={"X-CSRF-Token": csrf(client)},
+        content_type="multipart/form-data",
+    )
+
+
+SPLIT_ROWS = [
+    ("S1", "2026-10", "城东", "60", "1"),
+    ("S2", "2026-10", "城西", "40", "1"),
+]
+
+
+def test_split_page_and_lookup(client, initialized):
+    post_upload(client, [("C1", "2026-10", "城北", "100", "1")])
+    response = post_split(client, "/api/split/confirm", "C1", 1, SPLIT_ROWS)
+    assert response.status_code == 200, response.get_data(as_text=True)
+    payload = response.get_json()
+    assert payload["ok"] is True
+    assert payload["target_month"] == "2026-10"
+
+    page = client.get("/split")
+    assert page.status_code == 200
+    assert "拆单" in page.get_data(as_text=True)
+
+    lookup = client.get("/api/split/lookup?ticket_no=C1").get_json()
+    assert lookup["found"] is True
+    assert lookup["split"]["split_month"] == "2026-10"
+    assert {item["ticket_no"] for item in lookup["split"]["tickets"]} == {"S1", "S2"}
+
+
+def test_split_preview_reports_revision_without_file(client, initialized):
+    post_upload(client, [("C1", "2026-10", "城北", "100", "1")])
+    response = post_split(client, "/api/split/preview", "C1")
+    assert response.status_code == 200
+    payload = response.get_json()
+    assert payload["combined"]["current_revision"] == 1
+    assert payload["can_confirm"] is False
+
+
+def test_split_confirm_rejects_changed_revision(client, initialized):
+    post_upload(client, [("C1", "2026-10", "城北", "100", "1")])
+    post_upload(client, [("C1", "2026-10", "城北", "120", "2")])
+    response = post_split(client, "/api/split/confirm", "C1", 1, SPLIT_ROWS)
+    assert response.status_code == 409
+    payload = response.get_json()
+    assert payload["code"] == "batch_rejected"
+    assert any("换版" in item["message"] for item in payload["details"])
+
+
+def test_split_requires_csrf(client, initialized):
+    post_upload(client, [("C1", "2026-10", "城北", "100", "1")])
+    response = client.post(
+        "/api/split/confirm",
+        data={
+            "combined_ticket_no": "C1",
+            "expected_revision": "1",
+            "file": (io.BytesIO(csv(SPLIT_ROWS)), "split.csv"),
+        },
+        content_type="multipart/form-data",
+    )
+    assert response.status_code == 400
+
+
+def test_combined_ticket_rejected_by_upload_after_split(client, initialized):
+    post_upload(client, [("C1", "2026-10", "城北", "100", "1")])
+    post_split(client, "/api/split/confirm", "C1", 1, SPLIT_ROWS)
+    response = post_upload(client, [("C1", "2026-10", "城北", "100", "1")])
+    assert response.status_code == 409
+    assert response.get_json()["code"] == "batch_rejected"

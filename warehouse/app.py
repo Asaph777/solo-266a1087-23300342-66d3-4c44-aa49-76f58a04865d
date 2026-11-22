@@ -142,6 +142,13 @@ def create_app(test_config: dict | None = None) -> Flask:
             )
         )
 
+    @app.get("/split")
+    def split_page():
+        state = service.state_view(db_path)
+        if not state["initialized"]:
+            return redirect(url_for("dashboard"))
+        return render_template("split.html", state=state)
+
     @app.get("/month/<month>")
     def month_detail(month: str):
         view = service.month_view(db_path, month)
@@ -185,6 +192,43 @@ def create_app(test_config: dict | None = None) -> Flask:
     @app.get("/api/state")
     def api_state():
         return jsonify(service.state_view(db_path))
+
+    # --------------------------------------------------------------- split
+
+    @app.post("/api/split/preview")
+    def split_preview():
+        check_csrf()
+        split_file = request.files.get("file")
+        data = split_file.read() if split_file and split_file.filename else None
+        result = service.split_preview(
+            db_path,
+            request.form.get("combined_ticket_no"),
+            data=data,
+            filename=split_file.filename if split_file else "split.csv",
+            expected_revision=request.form.get("expected_revision"),
+        )
+        return jsonify({"ok": True, **result})
+
+    @app.post("/api/split/confirm")
+    def split_confirm():
+        check_csrf()
+        split_file = request.files.get("file")
+        if split_file is None or not split_file.filename:
+            raise ValidationError("请选择分票 CSV 文件")
+        result = service.split_confirm(
+            db_path,
+            request.form.get("combined_ticket_no"),
+            request.form.get("expected_revision"),
+            split_file.read(),
+            filename=split_file.filename,
+        )
+        return jsonify({"ok": True, **result})
+
+    @app.get("/api/split/lookup")
+    def split_lookup():
+        return jsonify(
+            {"ok": True, **service.split_lookup(db_path, request.args.get("ticket_no"))}
+        )
 
     @app.get("/healthz")
     def healthz():

@@ -117,6 +117,15 @@ def _clean_ticket(value: str) -> str:
     return text
 
 
+def clean_ticket_no(value: object) -> str:
+    """Normalise a single user-supplied ticket number (e.g. a lookup key)."""
+
+    try:
+        return _clean_ticket(str(value or ""))
+    except InputError as exc:
+        raise ValidationError(str(exc)) from None
+
+
 def parse_upload(data: bytes, filename: str = "upload.csv") -> list[dict]:
     """Parse and validate every row; never returns a partially valid batch."""
 

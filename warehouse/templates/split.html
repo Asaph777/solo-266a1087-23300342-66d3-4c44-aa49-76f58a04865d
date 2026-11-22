@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}拆单 · 环卫入仓台账{% endblock %}
+{% block content %}
+<section class="panel">
+  <div class="panel-head">
+    <div>
+      <h1>混装车拆单</h1>
+      <p class="sub">
+        合称单先核清各街道重量，再拆成至少两张不同单号的分票。核对期间照常收单与封存，
+        确认时会重新核对合称单修订号与已入账分票内容。
+      </p>
+    </div>
+    <div class="panel-actions">
+      <a class="btn" href="{{ url_for('dashboard') }}">返回总览</a>
+    </div>
+  </div>
+
+  <div class="grid split-grid">
+    <form id="split-form" class="upload">
+      <label class="field">
+        <span>合称单号</span>
+        <input type="text" name="combined_ticket_no" placeholder="例如 WB-2026-0001"
+               autocomplete="off" required>
+        <small>只填合称单号，可先查询当前修订与拆单情况。</small>
+      </label>
+      <label class="field">
+        <span>核对时的修订号</span>
+        <input type="text" name="expected_revision" inputmode="numeric"
+               placeholder="填写查询到的当前修订号" required>
+        <small>确认时若合称单已换版，整次退回。</small>
+      </label>
+      <label class="field">
+        <span>分票 CSV 文件</span>
+        <input type="file" name="file" accept=".csv,text/csv">
+        <small>与原 CSV 同格式：单号、清运月、街道、净重（千克）、修订号。至少两张不同单号。</small>
+      </label>
+      <div class="upload-target">
+        拆单入账月份：<b>{{ state.current_pending_month }}</b>
+        <small>生效时在当期待封月冲回合称单，只补记尚未入账的分票。</small>
+      </div>
+      <div class="panel-actions">
+        <button class="btn ghost" type="submit" data-split-action="check">查询当前修订</button>
+        <button class="btn" type="submit" data-split-action="preview">核对分票</button>
+        <button class="btn primary" type="submit" data-split-action="confirm">确认拆单</button>
+      </div>
+    </form>
+
+    <aside class="panel">
+      <h2>查询已拆单</h2>
+      <form id="lookup-form" class="upload">
+        <label class="field">
+          <span>合称单号或分票单号</span>
+          <input type="text" name="ticket_no" autocomplete="off" placeholder="输入单号查询"
+                 required>
+        </label>
+        <button class="btn" type="submit">查询拆单记录</button>
+      </form>
+      <div id="lookup-result" class="result" hidden></div>
+    </aside>
+  </div>
+
+  <div id="split-result" class="result" hidden></div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='app.js') }}" defer></script>
+{% endblock %}

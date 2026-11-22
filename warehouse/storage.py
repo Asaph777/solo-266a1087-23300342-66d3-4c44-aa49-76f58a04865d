@@ -73,6 +73,37 @@ CREATE TABLE IF NOT EXISTS snapshots (
     total_grams            INTEGER NOT NULL,
     payload_json           TEXT NOT NULL
 );
+
+-- A split turns one combined weighbridge ticket (合称单) into several split
+-- tickets (分票).  The combined ticket stays in ``tickets`` but is
+-- deactivated: ordinary uploads carrying it are rejected, while split
+-- tickets remain ordinary, correctable tickets.  ``combined_ticket_no`` is
+-- unique so a ticket can be split at most once.
+CREATE TABLE IF NOT EXISTS splits (
+    id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+    combined_ticket_no TEXT NOT NULL UNIQUE REFERENCES tickets(ticket_no),
+    combined_revision  INTEGER NOT NULL,
+    collection_month   TEXT NOT NULL,
+    total_grams        INTEGER NOT NULL,
+    pending_month      TEXT NOT NULL,
+    digest             TEXT NOT NULL,
+    created_at         TEXT NOT NULL
+);
+
+-- ``ticket_no`` is the primary key: every ticket number takes part in at
+-- most one split, whether as the combined ticket or as a split ticket.
+CREATE TABLE IF NOT EXISTS split_tickets (
+    ticket_no      TEXT PRIMARY KEY REFERENCES tickets(ticket_no),
+    split_id       INTEGER NOT NULL REFERENCES splits(id),
+    revision       INTEGER NOT NULL,
+    street         TEXT NOT NULL,
+    weight_grams   INTEGER NOT NULL,
+    already_booked INTEGER NOT NULL DEFAULT 0,
+    created_at     TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_split_tickets_split
+    ON split_tickets (split_id);
 """
 
 
